@@ -1,0 +1,26 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+backend/venv/
+venv/
+.venv/
+*.db
+*.sqlite3
+uploads/
+backend/uploads/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment & Secrets
+.env
+
+# OS / IDE / Local Assignment PDF
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+Ai Engineer Task 1.3.pdf
