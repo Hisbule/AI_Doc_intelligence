@@ -1,0 +1,264 @@
+from typing import List, Optional
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import get_db
+from app.models import Document, ExtractionResult, ProcessingHistory
+from app.schemas import (
+    CrossVerifyRequest,
+    CrossVerifyResponse,
+    DocumentDetailOut,
+    DocumentSummaryOut,
+    ExtractionOut,
+    ManualCorrectionRequest,
+    SearchRequest,
+    SearchResultItem,
+)
+from app.services.pipeline import run_document_pipeline
+from app.services.search import search_documents
+from app.services.storage import detect_file_type, save_uploaded_bytes
+from app.services.validator import cross_verify_documents, run_validation_for_document
+
+router = APIRouter(prefix="/api/v1", tags=["documents"])
+
+
+def verify_api_key(x_api_key: Optional[str] = Header(default=None)):
+    if settings.API_KEY and x_api_key != settings.API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key.")
+
+
+def _enqueue_job(document_id: str, background_tasks: BackgroundTasks):
+    if settings.USE_CELERY:
+        from app.workers.celery_app import process_document_task
+        process_document_task.delay(document_id)
+    else:
+        background_tasks.add_task(run_document_pipeline, document_id)
+
+
+def _to_summary(doc: Document) -> DocumentSummaryOut:
+    return DocumentSummaryOut(
+        id=doc.id,
+        filename=doc.filename,
+        file_type=doc.file_type,
+        file_size_bytes=doc.file_size_bytes,
+        page_count=doc.page_count,
+        status=doc.status,
+        progress=doc.progress,
+        error_message=doc.error_message,
+        processing_time_ms=doc.processing_time_ms,
+        created_at=doc.created_at,
+        extraction_count=len(doc.extractions),
+        issue_count=len(doc.validation_issues),
+    )
+
+
+@router.post("/documents/upload", response_model=List[DocumentSummaryOut], dependencies=[Depends(verify_api_key)])
+async def upload_documents(
+    background_tasks: BackgroundTasks,
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided.")
+
+    created_docs: List[DocumentSummaryOut] = []
+    for upload in files:
+        raw_bytes = await upload.read()
+        try:
+            file_type = detect_file_type(upload.filename or "file.bin")
+            storage_path, file_hash, size = save_uploaded_bytes(upload.filename or "file.bin", raw_bytes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"{upload.filename}: {exc}") from exc
+
+        doc = Document(
+            filename=upload.filename or "unnamed",
+            file_type=file_type,
+            mime_type=upload.content_type,
+            file_size_bytes=size,
+            file_hash=file_hash,
+            storage_path=storage_path,
+            status="queued",
+            progress=0.0,
+        )
+        db.add(doc)
+        db.flush()
+        db.add(
+            ProcessingHistory(
+                document_id=doc.id,
+                stage="upload",
+                status="completed",
+                details=f"Uploaded {size} bytes (SHA-256: {file_hash[:12]}...)",
+            )
+        )
+        db.commit()
+        db.refresh(doc)
+
+        _enqueue_job(doc.id, background_tasks)
+        created_docs.append(_to_summary(doc))
+
+    return created_docs
+
+
+@router.get("/documents", response_model=List[DocumentSummaryOut], dependencies=[Depends(verify_api_key)])
+def list_documents(
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+):
+    q = db.query(Document).order_by(Document.created_at.desc())
+    if status:
+        q = q.filter(Document.status == status)
+    return [_to_summary(d) for d in q.offset(max(offset, 0)).limit(min(max(limit, 1), 200)).all()]
+
+
+@router.get("/documents/{document_id}/status", dependencies=[Depends(verify_api_key)])
+def get_document_status(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return {
+        "id": doc.id,
+        "filename": doc.filename,
+        "status": doc.status,
+        "progress": doc.progress,
+        "error_message": doc.error_message,
+        "processing_time_ms": doc.processing_time_ms,
+    }
+
+
+@router.get("/documents/{document_id}", response_model=DocumentDetailOut, dependencies=[Depends(verify_api_key)])
+def get_document_detail(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    summary = _to_summary(doc).model_dump()
+    return DocumentDetailOut(
+        **summary,
+        extracted_text=doc.extracted_text,
+        extractions=doc.extractions,
+        validation_issues=doc.validation_issues,
+        history=doc.history,
+    )
+
+
+@router.patch(
+    "/documents/{document_id}/extractions/{extraction_id}",
+    response_model=ExtractionOut,
+    dependencies=[Depends(verify_api_key)],
+)
+def correct_extraction(
+    document_id: str,
+    extraction_id: str,
+    payload: ManualCorrectionRequest,
+    db: Session = Depends(get_db),
+):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    ext = (
+        db.query(ExtractionResult)
+        .filter(ExtractionResult.id == extraction_id, ExtractionResult.document_id == document_id)
+        .first()
+    )
+    if not ext:
+        raise HTTPException(status_code=404, detail="Extraction record not found.")
+
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        if k == "line_items" and v is not None:
+            setattr(ext, k, v)
+        else:
+            setattr(ext, k, v)
+    ext.is_manually_corrected = True
+    db.flush()
+
+    _, needs_review = run_validation_for_document(db, doc)
+    doc.status = "needs_review" if needs_review else "completed"
+    db.add(
+        ProcessingHistory(
+            document_id=doc.id,
+            stage="manual_edit",
+            status="completed",
+            details=f"Updated fields: {', '.join(updates.keys())}",
+        )
+    )
+    db.commit()
+    db.refresh(ext)
+    return ext
+
+
+@router.post("/documents/{document_id}/reprocess", response_model=DocumentSummaryOut, dependencies=[Depends(verify_api_key)])
+def reprocess_document(
+    document_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    doc.status = "queued"
+    doc.progress = 0.0
+    doc.error_message = None
+    db.add(
+        ProcessingHistory(
+            document_id=doc.id,
+            stage="reprocess",
+            status="queued",
+            details="Manual reprocessing triggered.",
+        )
+    )
+    db.commit()
+    db.refresh(doc)
+    _enqueue_job(doc.id, background_tasks)
+    return _to_summary(doc)
+
+
+@router.post("/documents/reprocess-failed", response_model=List[DocumentSummaryOut], dependencies=[Depends(verify_api_key)])
+def reprocess_failed_documents(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    failed_docs = db.query(Document).filter(Document.status == "failed").all()
+    summaries: List[DocumentSummaryOut] = []
+    for doc in failed_docs:
+        doc.status = "queued"
+        doc.progress = 0.0
+        doc.error_message = None
+        db.add(
+            ProcessingHistory(
+                document_id=doc.id,
+                stage="reprocess",
+                status="queued",
+                details="Batch failed-job reprocessing triggered.",
+            )
+        )
+        db.commit()
+        db.refresh(doc)
+        _enqueue_job(doc.id, background_tasks)
+        summaries.append(_to_summary(doc))
+    return summaries
+
+
+@router.delete("/documents/{document_id}", dependencies=[Depends(verify_api_key)])
+def delete_document(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    db.delete(doc)
+    db.commit()
+    return {"deleted": True, "id": document_id}
+
+
+@router.post("/search", response_model=List[SearchResultItem], dependencies=[Depends(verify_api_key)])
+def search_endpoint(payload: SearchRequest, db: Session = Depends(get_db)):
+    return search_documents(db, payload)
+
+
+@router.post("/cross-verify", response_model=CrossVerifyResponse, dependencies=[Depends(verify_api_key)])
+def cross_verify_endpoint(payload: CrossVerifyRequest, db: Session = Depends(get_db)):
+    src = db.query(Document).filter(Document.id == payload.source_document_id).first()
+    tgt = db.query(Document).filter(Document.id == payload.target_document_id).first()
+    if not src or not tgt:
+        raise HTTPException(status_code=404, detail="One or both documents were not found.")
+    return cross_verify_documents(src, tgt, tolerance=payload.tolerance)
