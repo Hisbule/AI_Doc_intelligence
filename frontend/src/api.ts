@@ -40,6 +40,17 @@ export async function getDocumentDetail(id: string): Promise<DocumentDetail> {
   return res.json();
 }
 
+export function getDirectFileUrl(id: string): string | null {
+  return API_KEY ? null : `${API_BASE}/documents/${id}/file`;
+}
+
+export async function fetchDocumentFileUrl(id: string): Promise<string> {
+  const res = await fetch(`${API_BASE}/documents/${id}/file`, { headers: headers(false) });
+  if (!res.ok) throw new Error("Failed to load original document file");
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export async function updateExtraction(
   docId: string,
   extId: string,

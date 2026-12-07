@@ -1,6 +1,8 @@
+import mimetypes
 import os
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -141,6 +143,24 @@ def get_document_detail(document_id: str, db: Session = Depends(get_db)):
         extractions=doc.extractions,
         validation_issues=doc.validation_issues,
         history=doc.history,
+    )
+
+
+@router.get("/documents/{document_id}/file", dependencies=[Depends(verify_api_key)])
+def get_document_file(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if not doc.storage_path or not os.path.exists(doc.storage_path):
+        raise HTTPException(status_code=404, detail="Original file not found on disk.")
+
+    guessed_type, _ = mimetypes.guess_type(doc.filename)
+    media_type = guessed_type or doc.mime_type or "application/octet-stream"
+    return FileResponse(
+        path=doc.storage_path,
+        media_type=media_type,
+        filename=doc.filename,
+        content_disposition_type="inline",
     )
 
 
