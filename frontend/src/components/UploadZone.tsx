@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CheckCircle2, FileUp, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, FileUp, Loader2 } from "lucide-react";
 import { uploadFiles } from "../api";
 
 interface Props {
@@ -64,8 +64,8 @@ export const UploadZone: React.FC<Props> = ({ onUploaded }) => {
               <h3 className="text-sm font-semibold text-slate-900">
                 Ingest Financial Documents
               </h3>
-              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                <Sparkles className="h-3 w-3" /> OCR + AI Ready
+              <span className="inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                OCR + Extraction Ready
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">

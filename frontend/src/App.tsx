@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  ExternalLink,
+  Code2,
   FileSpreadsheet,
   FileText,
   GitCompare,
@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -101,46 +100,43 @@ export default function App() {
     refresh();
   };
 
-  const navItems: { id: ActiveView; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: "workspace", label: "Documents & Queue", icon: <LayoutDashboard className="h-4 w-4" />, badge: docs.length },
-    { id: "search", label: "Hybrid Search", icon: <Search className="h-4 w-4" /> },
-    { id: "cross-verify", label: "Cross-Verification", icon: <GitCompare className="h-4 w-4" /> },
+  const navItems: { id: ActiveView; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
+    { id: "workspace", label: "Documents & Queue", shortLabel: "Docs", icon: <LayoutDashboard className="h-5 w-5" />, badge: docs.length },
+    { id: "search", label: "Hybrid Search", shortLabel: "Search", icon: <Search className="h-5 w-5" /> },
+    { id: "cross-verify", label: "Cross-Verification", shortLabel: "Verify", icon: <GitCompare className="h-5 w-5" /> },
   ];
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      {/* Dark Enterprise Sidebar */}
-      <aside className="lg:w-64 shrink-0 bg-slate-950 text-slate-200 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800">
-        <div className="p-5 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/20">
-              <Sparkles className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <div className="text-sm font-bold text-white tracking-tight">DocIntel AI</div>
-              <div className="text-[11px] text-slate-400">Financial Document Suite</div>
-            </div>
+      {/* Slim Tall Navigation Rail */}
+      <aside className="lg:w-20 lg:h-screen lg:sticky lg:top-0 shrink-0 bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between px-4 py-3 lg:px-2 lg:py-5 border-b lg:border-b-0 lg:border-r border-slate-800">
+        <div className="flex lg:flex-col items-center gap-4 lg:gap-6 w-full">
+          {/* Clean Brand Monogram (No AI Sparkle Icon) */}
+          <div
+            title="DocIntel — Financial Document Intelligence"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-bold tracking-tight text-white shadow-md shadow-indigo-950/50"
+          >
+            DI
           </div>
 
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto">
+          <nav className="flex lg:flex-col items-center gap-1.5 lg:w-full overflow-x-auto">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setActiveView(item.id)}
-                className={`flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition ${
+                title={item.label}
+                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-1 rounded-xl px-3 py-2 lg:px-1 lg:py-2.5 lg:w-16 text-[11px] font-medium whitespace-nowrap transition ${
                   activeView === item.id
                     ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  {item.icon}
-                  {item.label}
-                </span>
-                {item.badge !== undefined && (
+                {item.icon}
+                <span>{item.shortLabel}</span>
+                {item.badge !== undefined && item.badge > 0 && (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      activeView === item.id ? "bg-indigo-500 text-white" : "bg-slate-800 text-slate-300"
+                    className={`lg:absolute lg:top-1.5 lg:right-2 rounded-full px-1.5 py-0.2 text-[9px] font-bold leading-4 ${
+                      activeView === item.id ? "bg-white text-indigo-700" : "bg-slate-800 text-slate-300"
                     }`}
                   >
                     {item.badge}
@@ -151,31 +147,23 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="hidden lg:block p-5 space-y-3 border-t border-slate-800/80">
-          <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Pipeline Engine</span>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" /> Online
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Extracted Records</span>
-              <span className="font-mono font-semibold text-slate-200">{totalRecords}</span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Avg Latency</span>
-              <span className="font-mono font-semibold text-slate-200">{avgLatency} ms</span>
-            </div>
+        <div className="hidden lg:flex flex-col items-center gap-3 pt-4 border-t border-slate-800/80 w-full">
+          <div
+            title={`Pipeline Online · ${totalRecords} records · ${avgLatency} ms avg`}
+            className="flex flex-col items-center gap-1 text-[10px] text-slate-400"
+          >
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/15" />
+            <span>Live</span>
           </div>
           <a
             href="http://localhost:8000/docs"
             target="_blank"
             rel="noreferrer"
-            className="flex items-center justify-between rounded-xl border border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-900 hover:text-white transition"
+            title="REST API Swagger Docs"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl w-14 py-2 text-[10px] font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition"
           >
-            <span>REST API Swagger Docs</span>
-            <ExternalLink className="h-3.5 w-3.5" />
+            <Code2 className="h-4 w-4" />
+            <span>API</span>
           </a>
         </div>
       </aside>

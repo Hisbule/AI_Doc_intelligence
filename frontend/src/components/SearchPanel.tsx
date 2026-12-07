@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowRight, Filter, Loader2, Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, Filter, Loader2, Search, X } from "lucide-react";
 import { searchDocuments } from "../api";
 import { SearchResultItem } from "../types";
 
@@ -59,7 +59,7 @@ export const SearchPanel: React.FC<Props> = ({ onSelect }) => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-indigo-600" /> Intelligent Document Search
+            <Search className="h-4 w-4 text-indigo-600" /> Intelligent Document Search
           </h3>
           <p className="text-xs text-slate-500">
             Combine exact keyword matching with vector semantic similarity and structured metadata filters.
