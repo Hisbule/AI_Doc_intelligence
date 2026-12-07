@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  Loader2,
   RefreshCw,
   RotateCcw,
   Search,
@@ -25,13 +26,23 @@ import { CrossVerifyPanel } from "./components/CrossVerifyPanel";
 
 type ActiveView = "workspace" | "search" | "cross-verify";
 
+const NAV_BUTTON_HEIGHT = 64; // px
+const NAV_BUTTON_GAP = 8; // px
+
 export default function App() {
   const [docs, setDocs] = useState<DocumentSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [activeView, setActiveView] = useState<ActiveView>("workspace");
   const [refreshing, setRefreshing] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetTick, setResetTick] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
 
   const refresh = async () => {
     setRefreshing(true);
@@ -92,6 +103,7 @@ export default function App() {
 
   const handleReprocessFailed = async () => {
     await reprocessFailedDocuments();
+    showToast("Failed jobs re-queued for processing.");
     refresh();
   };
 
@@ -101,90 +113,110 @@ export default function App() {
     refresh();
   };
 
-  const handleClearAll = async () => {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      setTimeout(() => setConfirmClear(false), 4000);
-      return;
+  const handleResetWorkspace = async () => {
+    setResetting(true);
+    try {
+      await clearDocuments();
+      setDocs([]);
+      setSelectedId(null);
+      setStatusFilter("all");
+      setResetTick((t) => t + 1);
+      showToast("Workspace reset — all documents cleared for new uploads.");
+    } finally {
+      setResetting(false);
     }
-    await clearDocuments();
-    setConfirmClear(false);
-    setSelectedId(null);
-    refresh();
   };
 
   const navItems: { id: ActiveView; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: "workspace", label: "Documents & Queue", shortLabel: "Docs", icon: <LayoutDashboard className="h-5 w-5" />, badge: docs.length },
+    { id: "workspace", label: "Documents & Queue", shortLabel: "Documents", icon: <LayoutDashboard className="h-5 w-5" />, badge: docs.length },
     { id: "search", label: "Hybrid Search", shortLabel: "Search", icon: <Search className="h-5 w-5" /> },
     { id: "cross-verify", label: "Cross-Verification", shortLabel: "Verify", icon: <GitCompare className="h-5 w-5" /> },
   ];
 
+  const activeNavIdx = Math.max(0, navItems.findIndex((item) => item.id === activeView));
+
   return (
-    <div className="min-h-screen bg-slate-100/70 flex flex-col lg:flex-row">
-      {/* Compact Floating Vertical Left Navbar */}
-      <aside className="mx-4 mt-4 lg:mt-6 lg:ml-5 lg:mr-0 lg:w-[72px] lg:self-start lg:sticky lg:top-6 shrink-0 rounded-2xl bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between gap-4 px-4 py-3 lg:px-2 lg:py-4 shadow-xl shadow-slate-900/15 border border-slate-800/90">
-        <div className="flex lg:flex-col items-center gap-3 lg:gap-4 w-full">
+    <div className="min-h-screen bg-slate-100/80 flex flex-col lg:flex-row">
+      {/* Centered Floating Vertical Left Navbar matching the light workspace */}
+      <div className="px-4 pt-4 lg:p-0 lg:pl-5 lg:sticky lg:top-0 lg:h-screen lg:flex lg:items-center shrink-0 z-30">
+        <aside className="w-full lg:w-[104px] rounded-2xl bg-white/95 backdrop-blur-md text-slate-700 flex lg:flex-col items-center justify-between gap-3 px-3 py-2.5 lg:px-2.5 lg:py-4 shadow-lg shadow-slate-900/5 border border-slate-200/90">
           {/* Clean Brand Monogram */}
           <div
             title="DocIntel — Financial Document Intelligence"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-bold tracking-tight text-white shadow-md shadow-indigo-950/50"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold tracking-tight text-white shadow-sm"
           >
             DI
           </div>
 
-          <nav className="flex lg:flex-col items-center gap-1 lg:w-full overflow-x-auto">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setActiveView(item.id)}
-                title={item.label}
-                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-0.5 rounded-xl px-3 py-2 lg:px-1 lg:py-2 lg:w-14 text-[10px] font-medium whitespace-nowrap transition ${
-                  activeView === item.id
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
-                }`}
-              >
-                {item.icon}
-                <span>{item.shortLabel}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`lg:absolute lg:top-1 lg:right-1 rounded-full px-1.5 text-[9px] font-bold leading-4 ${
-                      activeView === item.id ? "bg-white text-indigo-700" : "bg-slate-800 text-slate-300"
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            ))}
-          </nav>
-        </div>
+          {/* Navigation Buttons with Smooth Sliding Active Pill */}
+          <nav className="relative flex lg:flex-col items-center gap-2 lg:w-full overflow-x-auto lg:overflow-visible">
+            {/* Sliding Indicator (Desktop vertical) */}
+            <div
+              aria-hidden="true"
+              className="hidden lg:block absolute left-0 right-0 rounded-xl bg-indigo-600 shadow-md shadow-indigo-600/25 transition-transform duration-300 ease-out pointer-events-none"
+              style={{
+                height: `${NAV_BUTTON_HEIGHT}px`,
+                transform: `translateY(${activeNavIdx * (NAV_BUTTON_HEIGHT + NAV_BUTTON_GAP)}px)`,
+              }}
+            />
 
-        <div className="hidden lg:flex flex-col items-center gap-2 pt-3 border-t border-slate-800/80 w-full">
-          <div
-            title={`Pipeline Online · ${totalRecords} records · ${avgLatency} ms avg`}
-            className="flex items-center gap-1 text-[10px] text-slate-400"
-          >
-            <span className="h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-emerald-400/20" />
-            <span>Live</span>
+            {navItems.map((item) => {
+              const isActive = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveView(item.id)}
+                  title={item.label}
+                  style={{ height: `${NAV_BUTTON_HEIGHT}px` }}
+                  className={`relative z-10 flex lg:flex-col items-center justify-center gap-2 lg:gap-1.5 rounded-xl px-4 py-2.5 lg:px-2 lg:w-full text-xs font-semibold whitespace-nowrap transition-colors duration-200 ${
+                    isActive
+                      ? "bg-indigo-600 lg:bg-transparent text-white"
+                      : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.shortLabel}</span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span
+                      className={`lg:absolute lg:top-1.5 lg:right-1.5 rounded-full px-1.5 text-[10px] font-bold leading-4 transition-colors ${
+                        isActive ? "bg-white text-indigo-700" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Footer Status & API Link */}
+          <div className="hidden lg:flex flex-col items-center gap-2 pt-3 border-t border-slate-200/80 w-full">
+            <div
+              title={`Pipeline Online · ${totalRecords} records · ${avgLatency} ms avg`}
+              className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+              <span>Live</span>
+            </div>
+            <a
+              href="http://localhost:8000/docs"
+              target="_blank"
+              rel="noreferrer"
+              title="REST API Swagger Docs"
+              className="flex items-center justify-center gap-1.5 rounded-xl w-full py-2 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              <span>API</span>
+            </a>
           </div>
-          <a
-            href="http://localhost:8000/docs"
-            target="_blank"
-            rel="noreferrer"
-            title="REST API Swagger Docs"
-            className="flex flex-col items-center justify-center gap-0.5 rounded-xl w-14 py-1.5 text-[10px] font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition"
-          >
-            <Code2 className="h-4 w-4" />
-            <span>API</span>
-          </a>
-        </div>
-      </aside>
+        </aside>
+      </div>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Application Header */}
-        <header className="sticky top-4 z-20 mx-4 lg:mx-6 mt-4 lg:mt-5 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur px-6 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-4 z-20 mx-4 lg:mx-6 mt-4 lg:mt-5 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-6 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
               {activeView === "workspace"
@@ -198,18 +230,27 @@ export default function App() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-[11px] font-medium text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-medium text-slate-600">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Auto-sync 4s
             </span>
             {failedCount > 0 && (
               <button
                 onClick={handleReprocessFailed}
-                className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                className="flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition"
               >
-                <RotateCcw className="h-3.5 w-3.5" /> Reprocess Failed ({failedCount})
+                <RotateCcw className="h-3.5 w-3.5" /> Retry Failed ({failedCount})
               </button>
             )}
+            <button
+              onClick={handleResetWorkspace}
+              disabled={docs.length === 0 || resetting}
+              title="Clear all uploaded documents and reset workspace"
+              className="flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-40 disabled:hover:bg-red-50/80 transition"
+            >
+              {resetting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              Reset All
+            </button>
             <button
               onClick={refresh}
               className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition"
@@ -220,12 +261,19 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 lg:p-6 space-y-6 max-w-7xl w-full mx-auto">
+          {toast && (
+            <div className="animate-view-enter flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 shadow-sm">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+              {toast}
+            </div>
+          )}
+
           {activeView === "workspace" && (
-            <>
+            <div key={`workspace-${resetTick}`} className="animate-view-enter space-y-6">
               {/* KPI Metrics Strip */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90">
+                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-indigo-200 transition">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Total Documents</span>
                     <Layers className="h-4 w-4 text-indigo-600" />
@@ -234,7 +282,7 @@ export default function App() {
                   <div className="mt-1 text-[11px] text-slate-400">{totalRecords} extracted invoice records</div>
                 </div>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90">
+                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-emerald-200 transition">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Verified & Clean</span>
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
@@ -243,7 +291,7 @@ export default function App() {
                   <div className="mt-1 text-[11px] text-slate-400">Passed all validation rules</div>
                 </div>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90">
+                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-amber-200 transition">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Needs Review</span>
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
@@ -252,7 +300,7 @@ export default function App() {
                   <div className="mt-1 text-[11px] text-slate-400">{totalIssues} flagged validation issues</div>
                 </div>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90">
+                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-red-200 transition">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Failed Jobs</span>
                     <XCircle className="h-4 w-4 text-red-500" />
@@ -264,15 +312,13 @@ export default function App() {
                 </div>
               </div>
 
-              <UploadZone onUploaded={refresh} />
+              <UploadZone key={`upload-${resetTick}`} onUploaded={refresh} />
 
               {/* Documents Table */}
               <div className="rounded-2xl bg-white shadow-sm border border-slate-200/90 overflow-hidden">
                 <div className="border-b border-slate-200/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900">
-                      Document Queue
-                    </span>
+                    <span className="text-sm font-semibold text-slate-900">Document Queue</span>
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
                       {filteredDocs.length}
                     </span>
@@ -291,20 +337,6 @@ export default function App() {
                         {st}
                       </button>
                     ))}
-                    {docs.length > 0 && (
-                      <button
-                        onClick={handleClearAll}
-                        className={`ml-1 flex items-center gap-1 rounded-xl px-3 py-1 font-semibold transition ${
-                          confirmClear
-                            ? "bg-red-600 text-white shadow-sm"
-                            : "border border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                        }`}
-                        title="Clear all processed documents to start fresh"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {confirmClear ? "Confirm Clear?" : "Clear Queue"}
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -404,8 +436,13 @@ export default function App() {
                       ))}
                       {filteredDocs.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="px-5 py-12 text-center text-sm text-slate-400">
-                            No documents in this view. Upload a PDF, image, Excel, or CSV file above to start.
+                          <td colSpan={7} className="px-5 py-12 text-center">
+                            <div className="mx-auto max-w-sm space-y-1">
+                              <p className="text-sm font-medium text-slate-600">No documents in queue</p>
+                              <p className="text-xs text-slate-400">
+                                Upload PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV files above to run extraction and validation.
+                              </p>
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -413,12 +450,20 @@ export default function App() {
                   </table>
                 </div>
               </div>
-            </>
+            </div>
           )}
 
-          {activeView === "search" && <SearchPanel onSelect={(id) => setSelectedId(id)} />}
+          {activeView === "search" && (
+            <div key={`search-${resetTick}`} className="animate-view-enter">
+              <SearchPanel onSelect={(id) => setSelectedId(id)} />
+            </div>
+          )}
 
-          {activeView === "cross-verify" && <CrossVerifyPanel documents={docs} />}
+          {activeView === "cross-verify" && (
+            <div key={`cv-${resetTick}`} className="animate-view-enter">
+              <CrossVerifyPanel documents={docs} />
+            </div>
+          )}
         </main>
       </div>
 
