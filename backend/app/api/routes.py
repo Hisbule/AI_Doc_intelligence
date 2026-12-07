@@ -212,8 +212,15 @@ def open_document_locally(document_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Invalid file path.")
 
     try:
-        if sys.platform.startswith("win") and hasattr(os, "startfile"):
-            os.startfile(abs_path)
+        if sys.platform.startswith("win"):
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 1  # SW_SHOWNORMAL
+            subprocess.Popen(
+                ["explorer.exe", abs_path],
+                startupinfo=si,
+                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+            )
             return {"opened_locally": True, "filename": doc.filename}
         if sys.platform == "darwin":
             subprocess.Popen(["open", abs_path])

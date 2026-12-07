@@ -1,5 +1,5 @@
 import io
-import os
+import subprocess
 import sys
 from fastapi.testclient import TestClient
 from app.main import app
@@ -54,23 +54,21 @@ def test_health_and_end_to_end_csv_workflow():
     assert len(sheet_resp.json()["sheets"]) == 1
     assert "invoice_number" in sheet_resp.json()["sheets"][0]["columns"]
 
-    # Local desktop open endpoint (mocked os.startfile)
-    opened_paths = []
+    # Local desktop open endpoint (mocked subprocess.Popen)
+    opened_cmds = []
     orig_platform = sys.platform
     sys.platform = "win32"
-    orig_startfile = getattr(os, "startfile", None)
-    os.startfile = lambda p: opened_paths.append(p)
+    orig_popen = subprocess.Popen
+    subprocess.Popen = lambda cmd, **kwargs: opened_cmds.append(cmd)
     try:
         open_resp = client.post(f"/api/v1/documents/{doc_id}/open-local")
         assert open_resp.status_code == 200
         assert open_resp.json()["opened_locally"] is True
-        assert len(opened_paths) == 1
+        assert len(opened_cmds) == 1
+        assert opened_cmds[0][0] == "explorer.exe"
     finally:
         sys.platform = orig_platform
-        if orig_startfile is not None:
-            os.startfile = orig_startfile
-        elif hasattr(os, "startfile"):
-            delattr(os, "startfile")
+        subprocess.Popen = orig_popen
 
     # Check detail (FastAPI TestClient executes BackgroundTasks synchronously)
     detail = client.get(f"/api/v1/documents/{doc_id}")

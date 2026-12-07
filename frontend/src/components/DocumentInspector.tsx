@@ -7,11 +7,9 @@ import {
   Eye,
   FileCode2,
   FileSpreadsheet,
-  Plus,
   RefreshCw,
   Save,
   ShieldAlert,
-  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -24,7 +22,7 @@ import {
   reprocessDocument,
   updateExtraction,
 } from "../api";
-import { DocumentDetail, ExtractionResult, LineItem, SpreadsheetPreview } from "../types";
+import { DocumentDetail, ExtractionResult, SpreadsheetPreview } from "../types";
 
 interface Props {
   documentId: string;
@@ -36,7 +34,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [form, setForm] = useState<Partial<ExtractionResult>>({});
-  const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [activeTab, setActiveTab] = useState<"preview" | "text" | "history">("text");
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [sheetPreview, setSheetPreview] = useState<SpreadsheetPreview | null>(null);
@@ -53,7 +50,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
       setDetail(d);
       if (d.extractions[selectedIdx]) {
         setForm(d.extractions[selectedIdx]);
-        setLineItems(d.extractions[selectedIdx].line_items || []);
       }
     } catch (err: any) {
       setError(err.message || "Failed to load document");
@@ -139,7 +135,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   useEffect(() => {
     if (detail?.extractions[selectedIdx]) {
       setForm(detail.extractions[selectedIdx]);
-      setLineItems(detail.extractions[selectedIdx].line_items || []);
     }
   }, [selectedIdx, detail]);
 
@@ -165,12 +160,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
         tax: toNullableNumber(form.tax),
         total: toNullableNumber(form.total),
         currency: form.currency || null,
-        line_items: lineItems.map((it) => ({
-          description: it.description || null,
-          quantity: toNullableNumber(it.quantity),
-          unit_price: toNullableNumber(it.unit_price),
-          amount: toNullableNumber(it.amount),
-        })),
       });
       await load();
       setSavedToast("Correction saved and validation rules re-evaluated.");
@@ -192,10 +181,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
     } catch (err: any) {
       setError(err.message || "Failed to reprocess");
     }
-  };
-
-  const updateLineItem = (idx: number, field: keyof LineItem, val: string) => {
-    setLineItems((prev) => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
   };
 
   if (!detail) {
@@ -401,84 +386,6 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
                         />
                       </div>
                     ))}
-                  </div>
-
-                  {/* Line Items Editor */}
-                  <div className="pt-2">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-slate-700">
-                        Line Items ({lineItems.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLineItems((prev) => [
-                            ...prev,
-                            { description: "", quantity: 1, unit_price: 0, amount: 0 },
-                          ])
-                        }
-                        className="flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Add Item
-                      </button>
-                    </div>
-                    {lineItems.length > 0 ? (
-                      <div className="space-y-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2.5">
-                        <div className="grid grid-cols-12 gap-1.5 text-[10px] font-semibold uppercase text-slate-400 px-1">
-                          <span className="col-span-5">Description</span>
-                          <span className="col-span-2">Qty</span>
-                          <span className="col-span-2">Unit Price</span>
-                          <span className="col-span-2">Amount</span>
-                          <span className="col-span-1" />
-                        </div>
-                        {lineItems.map((item, idx) => (
-                          <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
-                            <input
-                              value={item.description ?? ""}
-                              onChange={(e) => updateLineItem(idx, "description", e.target.value)}
-                              placeholder="Description"
-                              className="col-span-5 rounded-lg border border-slate-200 px-2 py-1 text-xs focus:border-indigo-500 focus:outline-none"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={item.quantity ?? ""}
-                              onChange={(e) => updateLineItem(idx, "quantity", e.target.value)}
-                              placeholder="Qty"
-                              className="col-span-2 rounded-lg border border-slate-200 px-2 py-1 text-xs font-mono focus:border-indigo-500 focus:outline-none"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={item.unit_price ?? ""}
-                              onChange={(e) => updateLineItem(idx, "unit_price", e.target.value)}
-                              placeholder="Price"
-                              className="col-span-2 rounded-lg border border-slate-200 px-2 py-1 text-xs font-mono focus:border-indigo-500 focus:outline-none"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={item.amount ?? ""}
-                              onChange={(e) => updateLineItem(idx, "amount", e.target.value)}
-                              placeholder="Amt"
-                              className="col-span-2 rounded-lg border border-slate-200 px-2 py-1 text-xs font-mono focus:border-indigo-500 focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setLineItems((prev) => prev.filter((_, i) => i !== idx))}
-                              className="col-span-1 text-slate-400 hover:text-red-600 flex justify-center"
-                              title="Remove line item"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-slate-200 bg-white py-3 text-center text-xs text-slate-400">
-                        No line items extracted. Click "Add Item" to insert manually.
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-2">
