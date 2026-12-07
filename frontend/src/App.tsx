@@ -271,45 +271,83 @@ export default function App() {
 
           {activeView === "workspace" && (
             <div key={`workspace-${resetTick}`} className="animate-view-enter space-y-6">
-              {/* KPI Metrics Strip */}
+              {/* Clickable KPI Filter Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-indigo-200 transition">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("all")}
+                  className={`text-left rounded-2xl bg-white p-4 shadow-sm border transition-all cursor-pointer hover:shadow-md ${
+                    statusFilter === "all"
+                      ? "border-indigo-500 ring-2 ring-indigo-500/20"
+                      : "border-slate-200/90 hover:border-indigo-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Total Documents</span>
                     <Layers className="h-4 w-4 text-indigo-600" />
                   </div>
                   <div className="mt-2 text-2xl font-bold text-slate-900">{docs.length}</div>
-                  <div className="mt-1 text-[11px] text-slate-400">{totalRecords} extracted invoice records</div>
-                </div>
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {totalRecords} extracted invoice records
+                  </div>
+                </button>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-emerald-200 transition">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === "completed" ? "all" : "completed")}
+                  className={`text-left rounded-2xl bg-white p-4 shadow-sm border transition-all cursor-pointer hover:shadow-md ${
+                    statusFilter === "completed"
+                      ? "border-emerald-500 ring-2 ring-emerald-500/20"
+                      : "border-slate-200/90 hover:border-emerald-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Verified & Clean</span>
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   </div>
                   <div className="mt-2 text-2xl font-bold text-emerald-700">{completedCount}</div>
-                  <div className="mt-1 text-[11px] text-slate-400">Passed all validation rules</div>
-                </div>
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {statusFilter === "completed" ? "Showing completed only" : "Click to filter completed"}
+                  </div>
+                </button>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-amber-200 transition">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === "needs_review" ? "all" : "needs_review")}
+                  className={`text-left rounded-2xl bg-white p-4 shadow-sm border transition-all cursor-pointer hover:shadow-md ${
+                    statusFilter === "needs_review"
+                      ? "border-amber-500 ring-2 ring-amber-500/20"
+                      : "border-slate-200/90 hover:border-amber-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Needs Review</span>
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
                   </div>
                   <div className="mt-2 text-2xl font-bold text-amber-600">{reviewCount}</div>
-                  <div className="mt-1 text-[11px] text-slate-400">{totalIssues} flagged validation issues</div>
-                </div>
+                  <div className="mt-1 text-[11px] text-slate-400">
+                    {totalIssues} flagged validation issues
+                  </div>
+                </button>
 
-                <div className="rounded-2xl bg-white p-4 shadow-sm border border-slate-200/90 hover:border-red-200 transition">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === "failed" ? "all" : "failed")}
+                  className={`text-left rounded-2xl bg-white p-4 shadow-sm border transition-all cursor-pointer hover:shadow-md ${
+                    statusFilter === "failed"
+                      ? "border-red-500 ring-2 ring-red-500/20"
+                      : "border-slate-200/90 hover:border-red-200"
+                  }`}
+                >
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Failed Jobs</span>
                     <XCircle className="h-4 w-4 text-red-500" />
                   </div>
                   <div className="mt-2 text-2xl font-bold text-red-600">{failedCount}</div>
                   <div className="mt-1 text-[11px] text-slate-400">
-                    Avg pipeline time: {avgLatency} ms
+                    {statusFilter === "failed" ? "Showing failed only" : `Avg pipeline time: ${avgLatency} ms`}
                   </div>
-                </div>
+                </button>
               </div>
 
               <UploadZone key={`upload-${resetTick}`} onUploaded={refresh} />
