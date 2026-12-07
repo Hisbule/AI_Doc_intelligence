@@ -107,11 +107,11 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      {/* Slim Tall Navigation Rail */}
-      <aside className="lg:w-20 lg:h-screen lg:sticky lg:top-0 shrink-0 bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between px-4 py-3 lg:px-2 lg:py-5 border-b lg:border-b-0 lg:border-r border-slate-800">
+    <div className="min-h-screen bg-slate-100/70 flex flex-col lg:flex-row">
+      {/* Floating Vertical Left Navbar */}
+      <aside className="mx-4 mt-4 lg:my-5 lg:ml-5 lg:mr-0 lg:w-[74px] lg:h-[calc(100vh-2.5rem)] lg:sticky lg:top-5 shrink-0 rounded-2xl bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between px-4 py-3 lg:px-2 lg:py-5 shadow-xl shadow-slate-900/15 border border-slate-800/90">
         <div className="flex lg:flex-col items-center gap-4 lg:gap-6 w-full">
-          {/* Clean Brand Monogram (No AI Sparkle Icon) */}
+          {/* Clean Brand Monogram */}
           <div
             title="DocIntel — Financial Document Intelligence"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-bold tracking-tight text-white shadow-md shadow-indigo-950/50"
@@ -125,7 +125,7 @@ export default function App() {
                 key={item.id}
                 onClick={() => setActiveView(item.id)}
                 title={item.label}
-                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-1 rounded-xl px-3 py-2 lg:px-1 lg:py-2.5 lg:w-16 text-[11px] font-medium whitespace-nowrap transition ${
+                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-1 rounded-xl px-3 py-2 lg:px-1 lg:py-2.5 lg:w-14 text-[11px] font-medium whitespace-nowrap transition ${
                   activeView === item.id
                     ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
@@ -135,7 +135,7 @@ export default function App() {
                 <span>{item.shortLabel}</span>
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
-                    className={`lg:absolute lg:top-1.5 lg:right-2 rounded-full px-1.5 py-0.2 text-[9px] font-bold leading-4 ${
+                    className={`lg:absolute lg:top-1 lg:right-1 rounded-full px-1.5 text-[9px] font-bold leading-4 ${
                       activeView === item.id ? "bg-white text-indigo-700" : "bg-slate-800 text-slate-300"
                     }`}
                   >
@@ -171,7 +171,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Application Header */}
-        <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-4 z-20 mx-4 lg:mx-6 mt-4 lg:mt-5 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur px-6 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
               {activeView === "workspace"
