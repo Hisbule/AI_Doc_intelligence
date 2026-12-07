@@ -26,7 +26,7 @@ import { CrossVerifyPanel } from "./components/CrossVerifyPanel";
 
 type ActiveView = "workspace" | "search" | "cross-verify";
 
-const NAV_BUTTON_HEIGHT = 64; // px
+const NAV_BUTTON_HEIGHT = 60; // px
 const NAV_BUTTON_GAP = 8; // px
 
 export default function App() {
@@ -128,28 +128,28 @@ export default function App() {
   };
 
   const navItems: { id: ActiveView; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: "workspace", label: "Documents & Queue", shortLabel: "Documents", icon: <LayoutDashboard className="h-5 w-5" />, badge: docs.length },
-    { id: "search", label: "Hybrid Search", shortLabel: "Search", icon: <Search className="h-5 w-5" /> },
-    { id: "cross-verify", label: "Cross-Verification", shortLabel: "Verify", icon: <GitCompare className="h-5 w-5" /> },
+    { id: "workspace", label: "Documents & Queue", shortLabel: "Docs", icon: <LayoutDashboard className="h-[18px] w-[18px]" />, badge: docs.length },
+    { id: "search", label: "Hybrid Search", shortLabel: "Search", icon: <Search className="h-[18px] w-[18px]" /> },
+    { id: "cross-verify", label: "Cross-Verification", shortLabel: "Verify", icon: <GitCompare className="h-[18px] w-[18px]" /> },
   ];
 
   const activeNavIdx = Math.max(0, navItems.findIndex((item) => item.id === activeView));
 
   return (
     <div className="min-h-screen bg-slate-100/80 flex flex-col lg:flex-row">
-      {/* Centered Floating Vertical Left Navbar matching the light workspace */}
-      <div className="px-4 pt-4 lg:p-0 lg:pl-5 lg:sticky lg:top-0 lg:h-screen lg:flex lg:items-center shrink-0 z-30">
-        <aside className="w-full lg:w-[104px] rounded-2xl bg-white/95 backdrop-blur-md text-slate-700 flex lg:flex-col items-center justify-between gap-3 px-3 py-2.5 lg:px-2.5 lg:py-4 shadow-lg shadow-slate-900/5 border border-slate-200/90">
+      {/* Slim Centered Floating Vertical Left Navbar */}
+      <div className="px-4 pt-4 lg:p-0 lg:pl-4 lg:sticky lg:top-0 lg:h-screen lg:flex lg:items-center shrink-0 z-30">
+        <aside className="w-full lg:w-[80px] rounded-2xl bg-white/95 backdrop-blur-md text-slate-700 flex lg:flex-col items-center justify-between gap-2.5 px-3 py-2.5 lg:px-2 lg:py-3.5 shadow-lg shadow-slate-900/5 border border-slate-200/90">
           {/* Clean Brand Monogram */}
           <div
             title="DocIntel — Financial Document Intelligence"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold tracking-tight text-white shadow-sm"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-bold tracking-tight text-white shadow-sm"
           >
             DI
           </div>
 
           {/* Navigation Buttons with Smooth Sliding Active Pill */}
-          <nav className="relative flex lg:flex-col items-center gap-2 lg:w-full overflow-x-auto lg:overflow-visible">
+          <nav className="relative flex lg:flex-col items-center gap-2 lg:w-full">
             {/* Sliding Indicator (Desktop vertical) */}
             <div
               aria-hidden="true"
@@ -168,7 +168,7 @@ export default function App() {
                   onClick={() => setActiveView(item.id)}
                   title={item.label}
                   style={{ height: `${NAV_BUTTON_HEIGHT}px` }}
-                  className={`relative z-10 flex lg:flex-col items-center justify-center gap-2 lg:gap-1.5 rounded-xl px-4 py-2.5 lg:px-2 lg:w-full text-xs font-semibold whitespace-nowrap transition-colors duration-200 ${
+                  className={`relative z-10 flex lg:flex-col items-center justify-center gap-1.5 lg:gap-1 rounded-xl px-3.5 py-2 lg:px-1 lg:w-full text-[11px] font-semibold whitespace-nowrap transition-colors duration-200 ${
                     isActive
                       ? "bg-indigo-600 lg:bg-transparent text-white"
                       : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
@@ -178,7 +178,7 @@ export default function App() {
                   <span>{item.shortLabel}</span>
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`lg:absolute lg:top-1.5 lg:right-1.5 rounded-full px-1.5 text-[10px] font-bold leading-4 transition-colors ${
+                      className={`lg:absolute lg:top-1 lg:right-1 rounded-full px-1.5 text-[9px] font-bold leading-4 transition-colors ${
                         isActive ? "bg-white text-indigo-700" : "bg-slate-200 text-slate-700"
                       }`}
                     >
@@ -191,12 +191,12 @@ export default function App() {
           </nav>
 
           {/* Footer Status & API Link */}
-          <div className="hidden lg:flex flex-col items-center gap-2 pt-3 border-t border-slate-200/80 w-full">
+          <div className="hidden lg:flex flex-col items-center gap-1.5 pt-2.5 border-t border-slate-200/80 w-full">
             <div
               title={`Pipeline Online · ${totalRecords} records · ${avgLatency} ms avg`}
-              className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500"
+              className="flex items-center gap-1 text-[10px] font-medium text-slate-500"
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-emerald-500/20" />
               <span>Live</span>
             </div>
             <a
@@ -204,7 +204,7 @@ export default function App() {
               target="_blank"
               rel="noreferrer"
               title="REST API Swagger Docs"
-              className="flex items-center justify-center gap-1.5 rounded-xl w-full py-2 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+              className="flex items-center justify-center gap-1 rounded-xl w-full py-1.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
             >
               <Code2 className="h-3.5 w-3.5" />
               <span>API</span>
@@ -216,7 +216,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Application Header */}
-        <header className="sticky top-4 z-20 mx-4 lg:mx-6 mt-4 lg:mt-5 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-6 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-4 z-20 mx-4 lg:mx-5 mt-4 lg:mt-5 rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md px-6 py-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
               {activeView === "workspace"
@@ -261,7 +261,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 space-y-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 px-4 lg:px-5 py-5 space-y-5 w-full">
           {toast && (
             <div className="animate-view-enter flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 shadow-sm">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
