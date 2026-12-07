@@ -1,4 +1,6 @@
 import io
+import os
+import sys
 from fastapi.testclient import TestClient
 from app.main import app
 from app.config import settings
@@ -51,6 +53,24 @@ def test_health_and_end_to_end_csv_workflow():
     assert sheet_resp.status_code == 200
     assert len(sheet_resp.json()["sheets"]) == 1
     assert "invoice_number" in sheet_resp.json()["sheets"][0]["columns"]
+
+    # Local desktop open endpoint (mocked os.startfile)
+    opened_paths = []
+    orig_platform = sys.platform
+    sys.platform = "win32"
+    orig_startfile = getattr(os, "startfile", None)
+    os.startfile = lambda p: opened_paths.append(p)
+    try:
+        open_resp = client.post(f"/api/v1/documents/{doc_id}/open-local")
+        assert open_resp.status_code == 200
+        assert open_resp.json()["opened_locally"] is True
+        assert len(opened_paths) == 1
+    finally:
+        sys.platform = orig_platform
+        if orig_startfile is not None:
+            os.startfile = orig_startfile
+        elif hasattr(os, "startfile"):
+            delattr(os, "startfile")
 
     # Check detail (FastAPI TestClient executes BackgroundTasks synchronously)
     detail = client.get(f"/api/v1/documents/{doc_id}")

@@ -1,5 +1,7 @@
 import mimetypes
 import os
+import subprocess
+import sys
 from typing import List, Optional
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
@@ -194,6 +196,32 @@ def get_spreadsheet_preview(document_id: str, db: Session = Depends(get_db)):
         rows = [[("" if v is None else str(v)) for v in row] for row in clean_df.itertuples(index=False, name=None)]
         sheets.append({"name": str(name), "columns": columns, "rows": rows})
     return {"filename": doc.filename, "sheets": sheets}
+
+
+@router.post("/documents/{document_id}/open-local", dependencies=[Depends(verify_api_key)])
+def open_document_locally(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if not doc.storage_path or not os.path.exists(doc.storage_path):
+        raise HTTPException(status_code=404, detail="Original file not found on disk.")
+
+    abs_path = os.path.abspath(doc.storage_path)
+    upload_root = os.path.abspath(settings.UPLOAD_DIR)
+    if os.path.commonpath([abs_path, upload_root]) != upload_root:
+        raise HTTPException(status_code=400, detail="Invalid file path.")
+
+    try:
+        if sys.platform.startswith("win") and hasattr(os, "startfile"):
+            os.startfile(abs_path)
+            return {"opened_locally": True, "filename": doc.filename}
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", abs_path])
+            return {"opened_locally": True, "filename": doc.filename}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to launch local app: {exc}") from exc
+
+    return {"opened_locally": False, "filename": doc.filename}
 
 
 @router.patch(

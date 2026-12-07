@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
-  Download,
   ExternalLink,
   Eye,
   FileCode2,
@@ -21,6 +20,7 @@ import {
   getDirectFileUrl,
   getDocumentDetail,
   getSpreadsheetPreview,
+  openDocumentLocally,
   reprocessDocument,
   updateExtraction,
 } from "../api";
@@ -43,7 +43,7 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [openingFile, setOpeningFile] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savedToast, setSavedToast] = useState(false);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -63,7 +63,7 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   useEffect(() => {
     setSelectedIdx(0);
     setActiveSheetIdx(0);
-    setSavedToast(false);
+    setSavedToast(null);
     setFileUrl(null);
     setSheetPreview(null);
     load();
@@ -106,9 +106,14 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
       setOpeningFile(true);
       setError(null);
       try {
-        await downloadDocumentFile(detail.id, detail.filename);
+        const res = await openDocumentLocally(detail.id);
+        if (res.opened_locally) {
+          setSavedToast(`Opened "${detail.filename}" directly in Microsoft Excel.`);
+        } else {
+          await downloadDocumentFile(detail.id, detail.filename);
+        }
       } catch (err: any) {
-        setError(err.message || "Could not download spreadsheet");
+        setError(err.message || "Could not open spreadsheet in Excel");
       } finally {
         setOpeningFile(false);
       }
@@ -147,7 +152,7 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   const handleSave = async () => {
     if (!detail || !detail.extractions[selectedIdx]) return;
     setSaving(true);
-    setSavedToast(false);
+    setSavedToast(null);
     setError(null);
     try {
       const extId = detail.extractions[selectedIdx].id;
@@ -168,7 +173,7 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
         })),
       });
       await load();
-      setSavedToast(true);
+      setSavedToast("Correction saved and validation rules re-evaluated.");
       onUpdated();
     } catch (err: any) {
       setError(err.message || "Failed to save correction");
@@ -261,16 +266,18 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
               className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
               title={
                 detail.file_type === "excel" || detail.file_type === "csv"
-                  ? "Download file to open in Microsoft Excel"
+                  ? "Open directly in Microsoft Excel"
                   : "Open original file in browser viewer"
               }
             >
               {detail.file_type === "excel" || detail.file_type === "csv" ? (
-                <Download className="h-3.5 w-3.5" />
+                <FileSpreadsheet className="h-3.5 w-3.5" />
               ) : (
                 <ExternalLink className="h-3.5 w-3.5" />
               )}
-              {detail.file_type === "pdf"
+              {openingFile
+                ? "Opening..."
+                : detail.file_type === "pdf"
                 ? "Open PDF"
                 : detail.file_type === "image"
                 ? "Open Image"
@@ -301,7 +308,7 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
           {savedToast && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Correction saved and validation rules re-evaluated.
+              {savedToast}
             </div>
           )}
 

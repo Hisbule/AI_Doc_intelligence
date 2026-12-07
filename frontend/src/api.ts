@@ -72,6 +72,17 @@ export async function getSpreadsheetPreview(id: string): Promise<SpreadsheetPrev
   return res.json();
 }
 
+export async function openDocumentLocally(
+  id: string
+): Promise<{ opened_locally: boolean; filename: string }> {
+  const res = await fetch(`${API_BASE}/documents/${id}/open-local`, {
+    method: "POST",
+    headers: headers(false),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export async function updateExtraction(
   docId: string,
   extId: string,
