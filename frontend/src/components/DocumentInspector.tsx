@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Eye,
   FileCode2,
@@ -267,6 +268,13 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
                 : detail.file_type === "image"
                 ? "Open Image"
                 : "Open in Excel"}
+            </button>
+            <button
+              onClick={() => downloadDocumentFile(detail.id, detail.filename)}
+              className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              title="Download original file"
+            >
+              <Download className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={handleReprocess}
