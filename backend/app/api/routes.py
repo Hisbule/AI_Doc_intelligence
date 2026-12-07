@@ -1,5 +1,6 @@
 import mimetypes
 import os
+import shutil
 import subprocess
 import sys
 from typing import List, Optional
@@ -198,6 +199,38 @@ def get_spreadsheet_preview(document_id: str, db: Session = Depends(get_db)):
     return {"filename": doc.filename, "sheets": sheets}
 
 
+def _find_excel_executable() -> Optional[str]:
+    which_excel = shutil.which("excel") or shutil.which("EXCEL.EXE")
+    if which_excel and os.path.exists(which_excel):
+        return which_excel
+
+    if sys.platform.startswith("win"):
+        try:
+            import winreg
+            for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                try:
+                    with winreg.OpenKey(
+                        root, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\excel.exe"
+                    ) as key:
+                        val, _ = winreg.QueryValueEx(key, None)
+                        if val and os.path.exists(val):
+                            return val
+                except OSError:
+                    continue
+        except ImportError:
+            pass
+
+        for candidate in (
+            r"C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE",
+            r"C:\Program Files (x86)\Microsoft Office\Root\Office16\EXCEL.EXE",
+            r"C:\Program Files\Microsoft Office\Office16\EXCEL.EXE",
+            r"C:\Program Files (x86)\Microsoft Office\Office16\EXCEL.EXE",
+        ):
+            if os.path.exists(candidate):
+                return candidate
+    return None
+
+
 @router.post("/documents/{document_id}/open-local", dependencies=[Depends(verify_api_key)])
 def open_document_locally(document_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter(Document.id == document_id).first()
@@ -216,12 +249,17 @@ def open_document_locally(document_id: str, db: Session = Depends(get_db)):
             si = subprocess.STARTUPINFO()
             si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             si.wShowWindow = 1  # SW_SHOWNORMAL
-            subprocess.Popen(
-                ["explorer.exe", abs_path],
-                startupinfo=si,
-                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
-            )
-            return {"opened_locally": True, "filename": doc.filename}
+            excel_exe = _find_excel_executable() if doc.file_type in {"excel", "csv"} else None
+            if excel_exe:
+                subprocess.Popen(
+                    [excel_exe, abs_path],
+                    startupinfo=si,
+                    creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+                )
+                return {"opened_locally": True, "filename": doc.filename, "app": "Microsoft Excel"}
+            if hasattr(os, "startfile"):
+                os.startfile(abs_path)
+                return {"opened_locally": True, "filename": doc.filename}
         if sys.platform == "darwin":
             subprocess.Popen(["open", abs_path])
             return {"opened_locally": True, "filename": doc.filename}

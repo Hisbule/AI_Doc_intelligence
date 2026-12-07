@@ -54,21 +54,26 @@ def test_health_and_end_to_end_csv_workflow():
     assert len(sheet_resp.json()["sheets"]) == 1
     assert "invoice_number" in sheet_resp.json()["sheets"][0]["columns"]
 
-    # Local desktop open endpoint (mocked subprocess.Popen)
+    # Local desktop open endpoint (mocked Excel executable + subprocess.Popen)
+    from app.api import routes as api_routes
+
     opened_cmds = []
     orig_platform = sys.platform
     sys.platform = "win32"
     orig_popen = subprocess.Popen
+    orig_find_excel = api_routes._find_excel_executable
+    api_routes._find_excel_executable = lambda: r"C:\Program Files\Microsoft Office\Root\Office16\EXCEL.EXE"
     subprocess.Popen = lambda cmd, **kwargs: opened_cmds.append(cmd)
     try:
         open_resp = client.post(f"/api/v1/documents/{doc_id}/open-local")
         assert open_resp.status_code == 200
         assert open_resp.json()["opened_locally"] is True
         assert len(opened_cmds) == 1
-        assert opened_cmds[0][0] == "explorer.exe"
+        assert "EXCEL.EXE" in opened_cmds[0][0]
     finally:
         sys.platform = orig_platform
         subprocess.Popen = orig_popen
+        api_routes._find_excel_executable = orig_find_excel
 
     # Check detail (FastAPI TestClient executes BackgroundTasks synchronously)
     detail = client.get(f"/api/v1/documents/{doc_id}")
