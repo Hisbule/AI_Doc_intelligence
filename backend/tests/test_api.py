@@ -109,6 +109,12 @@ def test_failure_scenarios_and_api_key(monkeypatch):
     assert client.get("/api/v1/documents").status_code == 401
     assert client.get("/api/v1/documents", headers={"X-API-Key": "secret-123"}).status_code == 200
 
-    # Delete document cleanup
+    # Delete single document cleanup
     del_resp = client.delete(f"/api/v1/documents/{broken_id}", headers={"X-API-Key": "secret-123"})
     assert del_resp.status_code == 200
+
+    # Clear all remaining documents
+    clear_resp = client.delete("/api/v1/documents", headers={"X-API-Key": "secret-123"})
+    assert clear_resp.status_code == 200
+    assert clear_resp.json()["deleted_count"] >= 1
+    assert client.get("/api/v1/documents", headers={"X-API-Key": "secret-123"}).json() == []

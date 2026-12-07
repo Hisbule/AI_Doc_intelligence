@@ -80,6 +80,15 @@ export async function deleteDocument(docId: string): Promise<void> {
   if (!res.ok) throw new Error(await res.text());
 }
 
+export async function clearDocuments(): Promise<{ deleted_count: number }> {
+  const res = await fetch(`${API_BASE}/documents`, {
+    method: "DELETE",
+    headers: headers(false),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export interface SearchFilters {
   query: string;
   mode: "hybrid" | "keyword" | "semantic";

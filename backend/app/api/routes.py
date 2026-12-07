@@ -1,3 +1,4 @@
+import os
 from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -240,11 +241,34 @@ def reprocess_failed_documents(background_tasks: BackgroundTasks, db: Session = 
     return summaries
 
 
+@router.delete("/documents", dependencies=[Depends(verify_api_key)])
+def clear_documents(status: Optional[str] = None, db: Session = Depends(get_db)):
+    q = db.query(Document)
+    if status:
+        q = q.filter(Document.status == status)
+    docs = q.all()
+    count = len(docs)
+    for doc in docs:
+        if doc.storage_path and os.path.exists(doc.storage_path):
+            try:
+                os.remove(doc.storage_path)
+            except OSError:
+                pass
+        db.delete(doc)
+    db.commit()
+    return {"deleted_count": count}
+
+
 @router.delete("/documents/{document_id}", dependencies=[Depends(verify_api_key)])
 def delete_document(document_id: str, db: Session = Depends(get_db)):
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
+    if doc.storage_path and os.path.exists(doc.storage_path):
+        try:
+            os.remove(doc.storage_path)
+        except OSError:
+            pass
     db.delete(doc)
     db.commit()
     return {"deleted": True, "id": document_id}

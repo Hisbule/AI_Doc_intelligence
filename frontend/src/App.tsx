@@ -16,7 +16,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { deleteDocument, listDocuments, reprocessFailedDocuments } from "./api";
+import { clearDocuments, deleteDocument, listDocuments, reprocessFailedDocuments } from "./api";
 import { DocumentSummary } from "./types";
 import { UploadZone } from "./components/UploadZone";
 import { DocumentInspector } from "./components/DocumentInspector";
@@ -31,6 +31,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [activeView, setActiveView] = useState<ActiveView>("workspace");
   const [refreshing, setRefreshing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -100,6 +101,18 @@ export default function App() {
     refresh();
   };
 
+  const handleClearAll = async () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      setTimeout(() => setConfirmClear(false), 4000);
+      return;
+    }
+    await clearDocuments();
+    setConfirmClear(false);
+    setSelectedId(null);
+    refresh();
+  };
+
   const navItems: { id: ActiveView; label: string; shortLabel: string; icon: React.ReactNode; badge?: number }[] = [
     { id: "workspace", label: "Documents & Queue", shortLabel: "Docs", icon: <LayoutDashboard className="h-5 w-5" />, badge: docs.length },
     { id: "search", label: "Hybrid Search", shortLabel: "Search", icon: <Search className="h-5 w-5" /> },
@@ -108,24 +121,24 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-100/70 flex flex-col lg:flex-row">
-      {/* Floating Vertical Left Navbar */}
-      <aside className="mx-4 mt-4 lg:my-5 lg:ml-5 lg:mr-0 lg:w-[74px] lg:h-[calc(100vh-2.5rem)] lg:sticky lg:top-5 shrink-0 rounded-2xl bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between px-4 py-3 lg:px-2 lg:py-5 shadow-xl shadow-slate-900/15 border border-slate-800/90">
-        <div className="flex lg:flex-col items-center gap-4 lg:gap-6 w-full">
+      {/* Compact Floating Vertical Left Navbar */}
+      <aside className="mx-4 mt-4 lg:mt-6 lg:ml-5 lg:mr-0 lg:w-[72px] lg:self-start lg:sticky lg:top-6 shrink-0 rounded-2xl bg-slate-950 text-slate-200 flex lg:flex-col items-center justify-between gap-4 px-4 py-3 lg:px-2 lg:py-4 shadow-xl shadow-slate-900/15 border border-slate-800/90">
+        <div className="flex lg:flex-col items-center gap-3 lg:gap-4 w-full">
           {/* Clean Brand Monogram */}
           <div
             title="DocIntel — Financial Document Intelligence"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-bold tracking-tight text-white shadow-md shadow-indigo-950/50"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-xs font-bold tracking-tight text-white shadow-md shadow-indigo-950/50"
           >
             DI
           </div>
 
-          <nav className="flex lg:flex-col items-center gap-1.5 lg:w-full overflow-x-auto">
+          <nav className="flex lg:flex-col items-center gap-1 lg:w-full overflow-x-auto">
             {navItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => setActiveView(item.id)}
                 title={item.label}
-                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-1 rounded-xl px-3 py-2 lg:px-1 lg:py-2.5 lg:w-14 text-[11px] font-medium whitespace-nowrap transition ${
+                className={`relative flex lg:flex-col items-center justify-center gap-1.5 lg:gap-0.5 rounded-xl px-3 py-2 lg:px-1 lg:py-2 lg:w-14 text-[10px] font-medium whitespace-nowrap transition ${
                   activeView === item.id
                     ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"
@@ -147,12 +160,12 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="hidden lg:flex flex-col items-center gap-3 pt-4 border-t border-slate-800/80 w-full">
+        <div className="hidden lg:flex flex-col items-center gap-2 pt-3 border-t border-slate-800/80 w-full">
           <div
             title={`Pipeline Online · ${totalRecords} records · ${avgLatency} ms avg`}
-            className="flex flex-col items-center gap-1 text-[10px] text-slate-400"
+            className="flex items-center gap-1 text-[10px] text-slate-400"
           >
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/15" />
+            <span className="h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-emerald-400/20" />
             <span>Live</span>
           </div>
           <a
@@ -160,7 +173,7 @@ export default function App() {
             target="_blank"
             rel="noreferrer"
             title="REST API Swagger Docs"
-            className="flex flex-col items-center justify-center gap-0.5 rounded-xl w-14 py-2 text-[10px] font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl w-14 py-1.5 text-[10px] font-medium text-slate-400 hover:bg-slate-900 hover:text-white transition"
           >
             <Code2 className="h-4 w-4" />
             <span>API</span>
@@ -264,7 +277,7 @@ export default function App() {
                       {filteredDocs.length}
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
                     {(["all", "completed", "needs_review", "failed", "processing"] as const).map((st) => (
                       <button
                         key={st}
@@ -278,6 +291,20 @@ export default function App() {
                         {st}
                       </button>
                     ))}
+                    {docs.length > 0 && (
+                      <button
+                        onClick={handleClearAll}
+                        className={`ml-1 flex items-center gap-1 rounded-xl px-3 py-1 font-semibold transition ${
+                          confirmClear
+                            ? "bg-red-600 text-white shadow-sm"
+                            : "border border-slate-200 bg-white text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                        }`}
+                        title="Clear all processed documents to start fresh"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {confirmClear ? "Confirm Clear?" : "Clear Queue"}
+                      </button>
+                    )}
                   </div>
                 </div>
 
