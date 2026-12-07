@@ -77,6 +77,17 @@ export interface SearchResultItem {
   snippet: string;
 }
 
+export interface SpreadsheetSheet {
+  name: string;
+  columns: string[];
+  rows: string[][];
+}
+
+export interface SpreadsheetPreview {
+  filename: string;
+  sheets: SpreadsheetSheet[];
+}
+
 export interface CrossVerifyResponse {
   source_filename: string;
   target_filename: string;

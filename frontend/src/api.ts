@@ -4,6 +4,7 @@ import {
   DocumentSummary,
   ExtractionResult,
   SearchResultItem,
+  SpreadsheetPreview,
 } from "./types";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
@@ -49,6 +50,26 @@ export async function fetchDocumentFileUrl(id: string): Promise<string> {
   if (!res.ok) throw new Error("Failed to load original document file");
   const blob = await res.blob();
   return URL.createObjectURL(blob);
+}
+
+export async function downloadDocumentFile(id: string, filename: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/documents/${id}/file?download=true`, { headers: headers(false) });
+  if (!res.ok) throw new Error("Failed to download original document");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export async function getSpreadsheetPreview(id: string): Promise<SpreadsheetPreview> {
+  const res = await fetch(`${API_BASE}/documents/${id}/spreadsheet`, { headers: headers(false) });
+  if (!res.ok) throw new Error("Failed to load spreadsheet preview");
+  return res.json();
 }
 
 export async function updateExtraction(

@@ -1,6 +1,7 @@
 import mimetypes
 import os
 from typing import List, Optional
+import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -147,7 +148,7 @@ def get_document_detail(document_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/documents/{document_id}/file", dependencies=[Depends(verify_api_key)])
-def get_document_file(document_id: str, db: Session = Depends(get_db)):
+def get_document_file(document_id: str, download: bool = False, db: Session = Depends(get_db)):
     doc = db.query(Document).filter(Document.id == document_id).first()
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found.")
@@ -156,12 +157,43 @@ def get_document_file(document_id: str, db: Session = Depends(get_db)):
 
     guessed_type, _ = mimetypes.guess_type(doc.filename)
     media_type = guessed_type or doc.mime_type or "application/octet-stream"
+    disposition = "attachment" if download else "inline"
     return FileResponse(
         path=doc.storage_path,
         media_type=media_type,
         filename=doc.filename,
-        content_disposition_type="inline",
+        content_disposition_type=disposition,
     )
+
+
+@router.get("/documents/{document_id}/spreadsheet", dependencies=[Depends(verify_api_key)])
+def get_spreadsheet_preview(document_id: str, db: Session = Depends(get_db)):
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if doc.file_type not in {"excel", "csv"}:
+        raise HTTPException(status_code=400, detail="Document is not a spreadsheet.")
+    if not doc.storage_path or not os.path.exists(doc.storage_path):
+        raise HTTPException(status_code=404, detail="Original file not found on disk.")
+
+    try:
+        if doc.file_type == "csv":
+            try:
+                sheets_dict = {"CSV": pd.read_csv(doc.storage_path, encoding="utf-8-sig")}
+            except UnicodeDecodeError:
+                sheets_dict = {"CSV": pd.read_csv(doc.storage_path, encoding="latin-1")}
+        else:
+            sheets_dict = pd.read_excel(doc.storage_path, sheet_name=None)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to read spreadsheet: {exc}") from exc
+
+    sheets = []
+    for name, df in sheets_dict.items():
+        clean_df = df.head(200).fillna("")
+        columns = [str(c) for c in clean_df.columns]
+        rows = [[("" if v is None else str(v)) for v in row] for row in clean_df.itertuples(index=False, name=None)]
+        sheets.append({"name": str(name), "columns": columns, "rows": rows})
+    return {"filename": doc.filename, "sheets": sheets}
 
 
 @router.patch(

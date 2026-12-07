@@ -38,10 +38,19 @@ def test_health_and_end_to_end_csv_workflow():
     assert status_resp.status_code == 200
     assert status_resp.json()["progress"] == 100.0
 
-    # Original file endpoint (inline preview/open)
+    # Original file endpoint (inline preview & attachment download) + spreadsheet preview
     file_resp = client.get(f"/api/v1/documents/{doc_id}/file")
     assert file_resp.status_code == 200
     assert "inline" in file_resp.headers.get("content-disposition", "")
+
+    dl_resp = client.get(f"/api/v1/documents/{doc_id}/file?download=true")
+    assert dl_resp.status_code == 200
+    assert "attachment" in dl_resp.headers.get("content-disposition", "")
+
+    sheet_resp = client.get(f"/api/v1/documents/{doc_id}/spreadsheet")
+    assert sheet_resp.status_code == 200
+    assert len(sheet_resp.json()["sheets"]) == 1
+    assert "invoice_number" in sheet_resp.json()["sheets"][0]["columns"]
 
     # Check detail (FastAPI TestClient executes BackgroundTasks synchronously)
     detail = client.get(f"/api/v1/documents/{doc_id}")

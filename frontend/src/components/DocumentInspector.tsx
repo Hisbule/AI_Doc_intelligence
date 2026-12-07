@@ -3,9 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Download,
   ExternalLink,
   Eye,
   FileCode2,
+  FileSpreadsheet,
   Plus,
   RefreshCw,
   Save,
@@ -13,8 +15,16 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { fetchDocumentFileUrl, getDirectFileUrl, getDocumentDetail, reprocessDocument, updateExtraction } from "../api";
-import { DocumentDetail, ExtractionResult, LineItem } from "../types";
+import {
+  downloadDocumentFile,
+  fetchDocumentFileUrl,
+  getDirectFileUrl,
+  getDocumentDetail,
+  getSpreadsheetPreview,
+  reprocessDocument,
+  updateExtraction,
+} from "../api";
+import { DocumentDetail, ExtractionResult, LineItem, SpreadsheetPreview } from "../types";
 
 interface Props {
   documentId: string;
@@ -29,6 +39,8 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [activeTab, setActiveTab] = useState<"preview" | "text" | "history">("text");
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [sheetPreview, setSheetPreview] = useState<SpreadsheetPreview | null>(null);
+  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [openingFile, setOpeningFile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
@@ -50,8 +62,10 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
 
   useEffect(() => {
     setSelectedIdx(0);
+    setActiveSheetIdx(0);
     setSavedToast(false);
     setFileUrl(null);
+    setSheetPreview(null);
     load();
   }, [documentId]);
 
@@ -71,6 +85,14 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
         .catch(() => {
           // ignore if original file preview cannot be loaded
         });
+    } else if (detail && (detail.file_type === "excel" || detail.file_type === "csv")) {
+      getSpreadsheetPreview(detail.id)
+        .then((data) => {
+          if (!cancelled) setSheetPreview(data);
+        })
+        .catch(() => {
+          // ignore if preview fails
+        });
     }
     return () => {
       cancelled = true;
@@ -80,6 +102,18 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
 
   const handleOpenOriginal = async () => {
     if (!detail) return;
+    if (detail.file_type === "excel" || detail.file_type === "csv") {
+      setOpeningFile(true);
+      setError(null);
+      try {
+        await downloadDocumentFile(detail.id, detail.filename);
+      } catch (err: any) {
+        setError(err.message || "Could not download spreadsheet");
+      } finally {
+        setOpeningFile(false);
+      }
+      return;
+    }
     const directUrl = getDirectFileUrl(detail.id);
     if (directUrl) {
       window.open(directUrl, "_blank", "noopener,noreferrer");
@@ -225,14 +259,22 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
               onClick={handleOpenOriginal}
               disabled={openingFile}
               className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition"
-              title="Open original file in browser viewer"
+              title={
+                detail.file_type === "excel" || detail.file_type === "csv"
+                  ? "Download file to open in Microsoft Excel"
+                  : "Open original file in browser viewer"
+              }
             >
-              <ExternalLink className="h-3.5 w-3.5" />
+              {detail.file_type === "excel" || detail.file_type === "csv" ? (
+                <Download className="h-3.5 w-3.5" />
+              ) : (
+                <ExternalLink className="h-3.5 w-3.5" />
+              )}
               {detail.file_type === "pdf"
                 ? "Open PDF"
                 : detail.file_type === "image"
                 ? "Open Image"
-                : "Open File"}
+                : "Open in Excel"}
             </button>
             <button
               onClick={handleReprocess}
@@ -456,18 +498,24 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
             {/* Right: Original Preview, Raw Text & Audit History */}
             <div className="lg:col-span-5 flex flex-col space-y-3">
               <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 text-xs font-semibold w-fit">
-                {(detail.file_type === "pdf" || detail.file_type === "image") && (
-                  <button
-                    onClick={() => setActiveTab("preview")}
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                      activeTab === "preview"
-                        ? "bg-white text-slate-900 shadow-sm"
-                        : "text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <Eye className="h-3.5 w-3.5" /> Original {detail.file_type === "pdf" ? "PDF" : "Image"}
-                  </button>
-                )}
+                <button
+                  onClick={() => setActiveTab("preview")}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    activeTab === "preview"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {detail.file_type === "excel" || detail.file_type === "csv" ? (
+                    <>
+                      <FileSpreadsheet className="h-3.5 w-3.5" /> Sheet Preview
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" /> Original {detail.file_type === "pdf" ? "PDF" : "Image"}
+                    </>
+                  )}
+                </button>
                 <button
                   onClick={() => setActiveTab("text")}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
@@ -487,25 +535,82 @@ export const DocumentInspector: React.FC<Props> = ({ documentId, onClose, onUpda
               </div>
 
               {activeTab === "preview" ? (
-                <div className="h-[460px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 flex items-center justify-center">
-                  {fileUrl ? (
-                    detail.file_type === "pdf" ? (
-                      <iframe
-                        src={fileUrl}
-                        title={detail.filename}
-                        className="h-full w-full border-0 bg-white"
-                      />
+                detail.file_type === "excel" || detail.file_type === "csv" ? (
+                  <div className="h-[460px] flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    {sheetPreview && sheetPreview.sheets.length > 0 ? (
+                      <>
+                        {sheetPreview.sheets.length > 1 && (
+                          <div className="flex flex-wrap gap-1 border-b bg-slate-50 px-3 py-2">
+                            {sheetPreview.sheets.map((sh, sIdx) => (
+                              <button
+                                key={sh.name}
+                                onClick={() => setActiveSheetIdx(sIdx)}
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  sIdx === activeSheetIdx
+                                    ? "bg-emerald-600 text-white"
+                                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                                }`}
+                              >
+                                {sh.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex-1 overflow-auto">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className="sticky top-0 bg-slate-100 text-[11px] font-semibold text-slate-700 border-b">
+                              <tr>
+                                {(sheetPreview.sheets[activeSheetIdx]?.columns || []).map((col, cIdx) => (
+                                  <th key={cIdx} className="px-3 py-2 border-r border-slate-200 whitespace-nowrap">
+                                    {col}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {(sheetPreview.sheets[activeSheetIdx]?.rows || []).map((row, rIdx) => (
+                                <tr key={rIdx} className="hover:bg-slate-50">
+                                  {row.map((cell, cIdx) => (
+                                    <td
+                                      key={cIdx}
+                                      className="px-3 py-1.5 border-r border-slate-100 whitespace-nowrap text-slate-700"
+                                    >
+                                      {cell}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     ) : (
-                      <img
-                        src={fileUrl}
-                        alt={detail.filename}
-                        className="max-h-full max-w-full object-contain p-2"
-                      />
-                    )
-                  ) : (
-                    <span className="text-xs text-slate-500">Loading file preview...</span>
-                  )}
-                </div>
+                      <div className="flex-1 flex items-center justify-center text-xs text-slate-500">
+                        Loading spreadsheet preview...
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="h-[460px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 flex items-center justify-center">
+                    {fileUrl ? (
+                      detail.file_type === "pdf" ? (
+                        <iframe
+                          src={fileUrl}
+                          title={detail.filename}
+                          className="h-full w-full border-0 bg-white"
+                        />
+                      ) : (
+                        <img
+                          src={fileUrl}
+                          alt={detail.filename}
+                          className="max-h-full max-w-full object-contain p-2"
+                        />
+                      )
+                    ) : (
+                      <span className="text-xs text-slate-500">Loading file preview...</span>
+                    )}
+                  </div>
+                )
               ) : activeTab === "text" ? (
                 <pre className="h-[460px] overflow-auto rounded-2xl bg-slate-950 p-4 text-xs leading-relaxed text-slate-200 whitespace-pre-wrap border border-slate-800">
                   {detail.extracted_text || "No text extracted."}
